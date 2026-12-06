@@ -180,10 +180,11 @@ Not yet in it (add them when a kit needs them, with their tests): a gambrel roof
 - a primitive refuses a size or shape it cannot make;
 - every vertex samples inside its face's cell, and the atlas is drawn from the palette;
 - no two faces of a kit's model overlap in one plane;
-- the parts of a model meet (`tools/procgen/contact.mjs`, also run by the build): a part is a primitive, compared by its
-  bounding box. Two parts overlapping deeper than 0.2 are INTERSECTING, a gap of 0.002 to 0.008 is a NEAR_GAP, and a
-  part touching nothing above the ground floats. A kit opts a model out of a kind, with a reason, in `contactOk`
-  (`kits/world/models.mjs`);
+- the parts of a model meet (`tools/procgen/contact.mjs`, also run by the build). A part is a primitive, or hand-built
+  faces started with `m.next()`; parts are compared by bounding box, and the ground is y = 0. INTERSECTING: one box
+  inside another, or an overlap deeper than half the smaller part's size. NEAR_GAP: a gap of 0.002 to 0.008. Floating:
+  no chain of touching parts leads to the ground. A kit opts a model out with a hit count and a reason per kind in
+  `contactOk` (`kits/world/models.mjs`); the count must stay exact;
 - a style names only cells the palette has;
 - a kit's models are made the same twice; and this guide's example runs and passes the same checks.
 

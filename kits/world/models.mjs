@@ -56,7 +56,9 @@ function plate(m, corners, name, { k = 0.84, lift = 0.025, sink = 0.03 } = {}) {
   const at = (p, s, h) => p.map((v, i) => c[i] + (v - c[i]) * s + nn[i] * h);
   const top = corners.map(p => at(p, k, lift)),
     foot = corners.map(p => at(p, Math.min(1, k + 0.12), -sink));
-  m.poly(top, name).poly([...foot].reverse(), name);
+  m.next()
+    .poly(top, name)
+    .poly([...foot].reverse(), name); // a plate is one part
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     m.quad(foot[i], foot[j], top[j], top[i], name);
@@ -108,7 +110,7 @@ function turtle() {
       const lo = rings[r],
         hi = rings[r + 1],
         q = [lo[i], lo[(i + 1) % N], hi[(i + 1) % N], hi[i]];
-      m.quad(...q, 'shell');
+      m.next().quad(...q, 'shell');
       const x = crust();
       const p = plate(m, q, r > 1 && x < 0.12 ? 'stone' : x < 0.5 ? 'scute' : 'scute2', {
         lift: r === 0 ? 0.02 : 0.035
@@ -129,9 +131,9 @@ function turtle() {
         }
       }
     }
-  m.poly(rings.at(-1), 'shell');
+  m.next().poly(rings.at(-1), 'shell');
   plate(m, rings.at(-1), 'scute2', { k: 0.75, lift: 0.04 });
-  m.poly([...rings[0]].reverse(), 'shell');
+  m.next().poly([...rings[0]].reverse(), 'shell');
   // the plastron, under the rim
   m.loft(
     [0, 0, 0],
@@ -592,19 +594,20 @@ function ship() {
 }
 
 // the contact check (tools/procgen/contact.mjs) compares parts by their bounding boxes, which a turned or diagonal part
-// inflates; these organic models interpenetrate by design (a leg sunk into a body, a plate into the shell)
+// inflates. These models interpenetrate by design; each opt-out is a hit count, so a new mistake still fails.
 export const contactOk = {
   turtle: {
-    INTERSECTING: 'plates, limbs and head sink into the shell and body',
-    NEAR_GAP: 'diagonal limbs: their boxes miss'
+    INTERSECTING: { n: 45, why: 'barnacles, plates and the head sink into what they sit on' },
+    NEAR_GAP: { n: 132, why: 'neighbouring plates of the shell: their boxes miss by a sliver, their slopes meet' }
   },
-  elephant: { INTERSECTING: 'legs, head and ears sink into the body' },
-  // the tubes are diagonal, so their boxes miss each other; and the tail lamp does float ~0.02 behind the seat's end
-  // (a real defect: moving it changes dist, so it is for its own change)
+  elephant: { INTERSECTING: { n: 6, why: 'its eyes and tusks sink into the head' } },
   bike: {
-    NEAR_GAP: 'diagonal tubes: their boxes miss',
-    floating: 'the tail lamp, ~0.02 behind the seat: a known defect'
-  }
+    INTERSECTING: { n: 2, why: 'the handlebar grips sink into the bar' },
+    NEAR_GAP: { n: 6, why: 'diagonal tubes: their boxes miss' },
+    // a real defect: the tail lamp floats ~0.02 behind the seat's end; moving it changes dist, so it is its own change
+    floating: { n: 1, why: 'the tail lamp, ~0.02 behind the seat: a known defect' }
+  },
+  ship: { floating: { n: 10, why: 'it hovers: nothing of it stands on the ground' } }
 };
 
 export const models = {

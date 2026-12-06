@@ -1,14 +1,14 @@
 // The procgen library's tests (bun run test): every primitive faces out, under any placement; cells and UVs stay in
 // their cell; the palette refuses mistakes; a kit generates the same bytes twice; the ukubi kit's models are sound.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { NodeIO } from '@gltf-transform/core';
 import { parse } from 'yaml';
 import { atlas, palette, uv } from './atlas.mjs';
 import { contactProblems } from './contact.mjs';
 import { load, toDoc } from './kit.mjs';
-import { Mesh, normal } from './mesh.mjs';
+import { Mesh, normal, PRIMITIVES as WRAPPED } from './mesh.mjs';
 import { frontage, house } from './parts.mjs';
 import { rng } from './random.mjs';
 
@@ -538,24 +538,43 @@ test("the world's props: each is made, sealed, under its cap, its size, and the 
   assert.ok(size.turtle[0] > 2 && size.turtle[2] > 2, 'the turtle: a shell of radius 1, flippers past it');
 });
 
-test('contact: a sunk part and a floating part are flagged, a sound recipe passes, an opt-out needs its kind', () => {
+test('contact: sunk, contained, floating and gapped parts are flagged; a sound recipe passes', () => {
   const m = () => new Mesh(pal).box([0, 0, 0], [1, 0.5, 1], 'a');
-  const good = m().box([0, 0.5, 0], [0.6, 0.3, 0.6], 'b'); // sits on the first
-  assert.deepEqual(contactProblems(good), []);
-  const sunk = m().box([0, 0.1, 0], [0.8, 0.3, 0.8], 'b'); // deep inside it
-  assert.match(contactProblems(sunk).join(), /INTERSECTING/);
+  const hits = (mesh, ok) => contactProblems(mesh, ok).join('\n');
+  assert.deepEqual(contactProblems(m().box([0, 0.5, 0], [0.6, 0.3, 0.6], 'b')), []); // sits on the first
+  assert.match(hits(m().box([0.3, 0.1, 0], [0.5, 0.3, 0.5], 'b')), /INTERSECTING/); // sunk deep into it
+  assert.match(hits(m().box([0, 0.1, 0], [0.4, 0.2, 0.4], 'b')), /INTERSECTING/); // wholly inside it
+  assert.deepEqual(contactProblems(m().box([0.2, 0.2, 0], [0.04, 0.5, 0.04], 'b')), []); // a pole through it: fine
   const floating = m().box([0, 0.9, 0], [0.2, 0.2, 0.2], 'b'); // hangs 0.4 above it
-  assert.match(contactProblems(floating).join(), /floating/);
-  const sliver = m().box([0, 0.504, 0], [0.2, 0.2, 0.2], 'b'); // 0.004 above it: a gap that looks like a mistake
-  assert.match(contactProblems(sliver).join(), /NEAR_GAP/);
-  assert.deepEqual(contactProblems(sunk, { INTERSECTING: 'by design' }), []);
-  assert.match(contactProblems(floating, { INTERSECTING: 'by design' }).join(), /floating/);
+  assert.match(hits(floating), /floating/);
+  // a floating group: two touching boxes with no path to the ground
+  const group = m().box([0, 0.9, 0], [0.2, 0.2, 0.2], 'b').box([0, 1.1, 0], [0.2, 0.2, 0.2], 'b');
+  assert.equal(contactProblems(group).length, 2);
+  assert.match(hits(m().box([0, 0.504, 0], [0.2, 0.2, 0.2], 'b')), /NEAR_GAP/); // a sliver of a gap
 });
 
-test("contact: every model of the made kits passes, with the kit's own opt-outs", async () => {
-  for (const k of ['ukubi', 'world']) {
-    const kit = parse(await readFile(`${ROOT}kits/${k}/source.yaml`, 'utf8')),
-      { mod } = await load(ROOT, kit);
+test('contact: an opt-out is a count: it holds while the count does, and fails when it changes', () => {
+  const m = new Mesh(pal).box([0, 0, 0], [1, 0.5, 1], 'a').box([0, 0.9, 0], [0.2, 0.2, 0.2], 'b');
+  assert.deepEqual(contactProblems(m, { floating: { n: 1, why: 'x' } }), []);
+  assert.match(contactProblems(m, { floating: { n: 2, why: 'x' } }).join(), /1 hits/);
+  assert.match(contactProblems(m, { NEAR_GAP: { n: 0, why: 'x' } }).join(), /floating/); // other kinds still count
+});
+
+test('hand-built faces join the part before them until next(); every primitive starts a part', () => {
+  const m = new Mesh(pal).quad([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], 'a');
+  m.next().quad([0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1], 'a');
+  assert.equal(new Set(m.tris.map(t => t.part)).size, 2);
+  const prims = Object.getOwnPropertyNames(Mesh.prototype).filter(
+    n => !['constructor', 'cell', 'poly', 'quad', 'next', 'add', 'repeat', 'bounds', 'problems'].includes(n)
+  );
+  assert.deepEqual([...prims].sort(), [...WRAPPED].sort(), 'a primitive is missing from mesh.mjs PRIMITIVES');
+});
+
+test("contact: every model of every made kit passes, with the kit's own opt-outs", async () => {
+  for (const k of (await readdir(`${ROOT}kits`)).sort()) {
+    const kit = parse(await readFile(`${ROOT}kits/${k}/source.yaml`, 'utf8'));
+    if (!kit.generator) continue;
+    const { mod } = await load(ROOT, kit);
     for (const name of kit.models)
       assert.deepEqual(contactProblems(mod.models[name](), mod.contactOk?.[name]), [], `${k}/${name}`);
   }

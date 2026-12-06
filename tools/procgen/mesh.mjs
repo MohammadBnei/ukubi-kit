@@ -38,6 +38,12 @@ export class Mesh {
     return this.poly([a, b, c, d], name);
   }
 
+  /** start a new part: for hand-built faces (poly, quad) that are one piece of their own. */
+  next() {
+    this.part++;
+    return this;
+  }
+
   // ---- primitives (open at the bottom unless asked: most stand on something)
 
   /** a box: size [sx, sy, sz]; its top may take another cell; `bottom` closes it underneath (a raised part). */
@@ -352,8 +358,11 @@ export class Mesh {
   }
 }
 
-// a primitive is a part: each call numbers its faces apart from the last's (add() renumbers a sub-assembly's parts)
-for (const name of ['box', 'gable', 'hip', 'shed', 'sawtooth', 'prism', 'slab', 'loft', 'panel']) {
+// a primitive is a part: each call numbers its faces apart from the last's (add() renumbers a sub-assembly's parts).
+// Hand-built faces (poly, quad) join the part before them; next() starts a new one. A test holds that every primitive
+// is listed here.
+export const PRIMITIVES = ['box', 'gable', 'hip', 'shed', 'sawtooth', 'prism', 'slab', 'loft', 'panel'];
+for (const name of PRIMITIVES) {
   const f = Mesh.prototype[name];
   Mesh.prototype[name] = function (...a) {
     this.part++;
