@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { NodeIO } from '@gltf-transform/core';
 import { parse } from 'yaml';
 import { atlas, palette, uv } from './atlas.mjs';
+import { contactProblems } from './contact.mjs';
 import { load, toDoc } from './kit.mjs';
 import { Mesh, normal } from './mesh.mjs';
 import { frontage, house } from './parts.mjs';
@@ -535,4 +536,27 @@ test("the world's props: each is made, sealed, under its cap, its size, and the 
   assert.ok(mod.models.elephant().bounds()[0][1] >= -1e-9, "the elephant's feet are at 0");
   assert.deepEqual(size.beam, [1, 1, 1], 'the beam is a unit box');
   assert.ok(size.turtle[0] > 2 && size.turtle[2] > 2, 'the turtle: a shell of radius 1, flippers past it');
+});
+
+test('contact: a sunk part and a floating part are flagged, a sound recipe passes, an opt-out needs its kind', () => {
+  const m = () => new Mesh(pal).box([0, 0, 0], [1, 0.5, 1], 'a');
+  const good = m().box([0, 0.5, 0], [0.6, 0.3, 0.6], 'b'); // sits on the first
+  assert.deepEqual(contactProblems(good), []);
+  const sunk = m().box([0, 0.1, 0], [0.8, 0.3, 0.8], 'b'); // deep inside it
+  assert.match(contactProblems(sunk).join(), /INTERSECTING/);
+  const floating = m().box([0, 0.9, 0], [0.2, 0.2, 0.2], 'b'); // hangs 0.4 above it
+  assert.match(contactProblems(floating).join(), /floating/);
+  const sliver = m().box([0, 0.504, 0], [0.2, 0.2, 0.2], 'b'); // 0.004 above it: a gap that looks like a mistake
+  assert.match(contactProblems(sliver).join(), /NEAR_GAP/);
+  assert.deepEqual(contactProblems(sunk, { INTERSECTING: 'by design' }), []);
+  assert.match(contactProblems(floating, { INTERSECTING: 'by design' }).join(), /floating/);
+});
+
+test("contact: every model of the made kits passes, with the kit's own opt-outs", async () => {
+  for (const k of ['ukubi', 'world']) {
+    const kit = parse(await readFile(`${ROOT}kits/${k}/source.yaml`, 'utf8')),
+      { mod } = await load(ROOT, kit);
+    for (const name of kit.models)
+      assert.deepEqual(contactProblems(mod.models[name](), mod.contactOk?.[name]), [], `${k}/${name}`);
+  }
 });

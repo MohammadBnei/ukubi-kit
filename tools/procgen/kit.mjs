@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { atlas, uv } from './atlas.mjs';
+import { contactProblems } from './contact.mjs';
 import { normal } from './mesh.mjs';
 
 const io = new NodeIO();
@@ -83,7 +84,7 @@ export async function generateKit(root, kit) {
   const models = {};
   for (const name of kit.models) {
     const mesh = mod.models[name]();
-    const bad = mesh.problems();
+    const bad = [...mesh.problems(), ...contactProblems(mesh, mod.contactOk?.[name])];
     if (bad.length) throw new Error(`${kit.name}/${name}: ${bad.slice(0, 3).join('; ')}`);
     const { json, resources } = await io.writeJSON(toDoc(mesh, name));
     json.buffers[0].uri = `${name}.bin`;

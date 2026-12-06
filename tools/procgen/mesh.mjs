@@ -15,7 +15,8 @@ export class Mesh {
   constructor(palette) {
     if (!palette) throw new Error("procgen: a Mesh needs its kit's palette");
     this.palette = palette;
-    this.tris = []; // {p: [[x,y,z] ×3], cell: "c,r"}
+    this.tris = []; // {p: [[x,y,z] ×3], cell: "c,r", part: n}: part numbers the primitive it came from (contact.mjs)
+    this.part = 0;
   }
 
   cell(name) {
@@ -29,7 +30,8 @@ export class Mesh {
   /** a planar convex polygon, counter-clockwise seen from outside, fanned from its first point. */
   poly(pts, name) {
     const cell = this.cell(name);
-    for (let i = 1; i < pts.length - 1; i++) this.tris.push({ p: [pts[0], pts[i], pts[i + 1]].map(v => [...v]), cell });
+    for (let i = 1; i < pts.length - 1; i++)
+      this.tris.push({ p: [pts[0], pts[i], pts[i + 1]].map(v => [...v]), cell, part: this.part });
     return this;
   }
   quad(a, b, c, d, name) {
@@ -303,14 +305,16 @@ export class Mesh {
     const P = place(at, rot),
       ct = Math.cos(tilt),
       st = Math.sin(tilt);
+    const ids = new Map(); // each of other's parts becomes a part of this mesh
     for (const t of other.tris) {
+      if (!ids.has(t.part)) ids.set(t.part, ++this.part);
       const p = t.p.map(([x, y, z]) => {
         x *= kx * (mirror ? -1 : 1);
         y *= ky;
         z *= kz;
         return P(x, ct * y - st * z, st * y + ct * z);
       });
-      this.tris.push({ p: mirror ? [p[0], p[2], p[1]] : p, cell: t.cell });
+      this.tris.push({ p: mirror ? [p[0], p[2], p[1]] : p, cell: t.cell, part: ids.get(t.part) });
     }
     return this;
   }
@@ -346,6 +350,15 @@ export class Mesh {
     });
     return out;
   }
+}
+
+// a primitive is a part: each call numbers its faces apart from the last's (add() renumbers a sub-assembly's parts)
+for (const name of ['box', 'gable', 'hip', 'shed', 'sawtooth', 'prism', 'slab', 'loft', 'panel']) {
+  const f = Mesh.prototype[name];
+  Mesh.prototype[name] = function (...a) {
+    this.part++;
+    return f.apply(this, a);
+  };
 }
 
 function need(ok, msg) {
